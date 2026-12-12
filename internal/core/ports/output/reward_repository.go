@@ -8,7 +8,8 @@ import (
 
 type RewardRepository interface {
 	Create(reward domain.Reward) (*domain.Reward, error)
-	// Update persists the reward's own fields and its info; tiers and users are not touched.
+	// Update persists the reward's own fields and info, and makes the stored
+	// tier and user lists match the reward's.
 	Update(reward domain.Reward) (*domain.Reward, error)
 	// FindByID returns nil, nil when the reward does not exist or is deleted.
 	FindByID(id uint) (*domain.Reward, error)
