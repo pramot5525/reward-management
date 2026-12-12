@@ -2,6 +2,7 @@ package handler
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -33,14 +34,8 @@ func (h *RewardHandler) Create(c *fiber.Ctx) error {
 		return badRequest(c, "invalid endDate, use YYYY-MM-DD")
 	}
 
-	tiers := make([]domain.Tier, len(req.Tiers))
-	for i, t := range req.Tiers {
-		tiers[i] = domain.Tier{TierID: t}
-	}
-	rewardUsers := make([]domain.RewardUser, len(req.UserIDs))
-	for i, u := range req.UserIDs {
-		rewardUsers[i] = domain.RewardUser{UserID: u}
-	}
+	tiers := toTiers(req.Tiers)
+	rewardUsers := toRewardUsers(req.UserIDs)
 
 	reward := domain.Reward{
 		RedeemPoint:      req.RedeemPoint,
@@ -73,7 +68,7 @@ func (h *RewardHandler) Create(c *fiber.Ctx) error {
 		return respondError(c, err)
 	}
 
-	return c.Status(fiber.StatusCreated).JSON(dto.ToRewardResponse(*created, c.Get("Accept-Language", "th")))
+	return c.Status(fiber.StatusCreated).JSON(dto.ToRewardDetailResponse(*created, c.Get("Accept-Language", "th")))
 }
 
 func (h *RewardHandler) Update(c *fiber.Ctx) error {
@@ -112,7 +107,16 @@ func (h *RewardHandler) Update(c *fiber.Ctx) error {
 		if !endDate.IsZero() {
 			reward.EndDate = endDate
 		}
+		if req.Tiers != nil {
+			reward.Tiers = toTiers(*req.Tiers)
+		}
+		if req.UserIDs != nil {
+			reward.RewardUsers = toRewardUsers(*req.UserIDs)
+		}
 		if req.InfoTH != nil {
+			reward.RewardInfo.IsCodeDisplayed = req.InfoTH.IsCodeDisplayed
+			reward.RewardInfo.IsQrDisplayed = req.InfoTH.IsQrDisplayed
+			reward.RewardInfo.IsBarcodeDisplayed = req.InfoTH.IsBarcodeDisplayed
 			reward.RewardInfo.TitleTH = req.InfoTH.Title
 			reward.RewardInfo.SubtitleTH = req.InfoTH.Subtitle
 			reward.RewardInfo.DescriptionTH = req.InfoTH.Description
@@ -131,7 +135,7 @@ func (h *RewardHandler) Update(c *fiber.Ctx) error {
 		return respondError(c, err)
 	}
 
-	return c.JSON(dto.ToRewardResponse(*updated, c.Get("Accept-Language", "th")))
+	return c.JSON(dto.ToRewardDetailResponse(*updated, c.Get("Accept-Language", "th")))
 }
 
 func (h *RewardHandler) GetAvailable(c *fiber.Ctx) error {
@@ -159,7 +163,7 @@ func (h *RewardHandler) GetByID(c *fiber.Ctx) error {
 		return respondError(c, err)
 	}
 
-	return c.JSON(dto.ToRewardResponse(*reward, c.Get("Accept-Language", "th")))
+	return c.JSON(dto.ToRewardDetailResponse(*reward, c.Get("Accept-Language", "th")))
 }
 
 func (h *RewardHandler) GetList(c *fiber.Ctx) error {
@@ -196,4 +200,35 @@ func (h *RewardHandler) Delete(c *fiber.Ctx) error {
 	}
 
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// toTiers and toRewardUsers drop blanks and repeats so the stored lists are sets.
+func toTiers(ids []string) []domain.Tier {
+	tiers := make([]domain.Tier, 0, len(ids))
+	for _, id := range uniqueNonEmpty(ids) {
+		tiers = append(tiers, domain.Tier{TierID: id})
+	}
+	return tiers
+}
+
+func toRewardUsers(ids []string) []domain.RewardUser {
+	users := make([]domain.RewardUser, 0, len(ids))
+	for _, id := range uniqueNonEmpty(ids) {
+		users = append(users, domain.RewardUser{UserID: id})
+	}
+	return users
+}
+
+func uniqueNonEmpty(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		v = strings.TrimSpace(v)
+		if _, dup := seen[v]; v == "" || dup {
+			continue
+		}
+		seen[v] = struct{}{}
+		out = append(out, v)
+	}
+	return out
 }

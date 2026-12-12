@@ -65,9 +65,23 @@
           "endDate":          { "type": "string", "format": "date" },
           "isLimitRedeem":    { "type": "boolean" },
           "countLimitRedeem": { "type": "integer", "minimum": 0, "maximum": 999 },
+          "tiers":            { "type": "array", "items": { "type": "string" }, "description": "Replaces the reward's tier list when present" },
+          "userIds":          { "type": "array", "items": { "type": "string" }, "maxItems": 10000, "description": "Replaces the reward's user list when present" },
           "infoTH":           { "$ref": "#/components/schemas/RewardInfoRequest" },
           "infoEN":           { "$ref": "#/components/schemas/RewardInfoRequest" }
         }
+      },
+      "RewardDetailResponse": {
+        "allOf": [
+          { "$ref": "#/components/schemas/RewardResponse" },
+          {
+            "type": "object",
+            "properties": {
+              "tiers":   { "type": "array", "items": { "type": "string" } },
+              "userIds": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        ]
       },
       "RewardInfoResponse": {
         "type": "object",
@@ -267,7 +281,7 @@
           }
         },
         "responses": {
-          "201": { "description": "Reward created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RewardResponse" } } } },
+          "201": { "description": "Reward created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RewardDetailResponse" } } } },
           "400": { "description": "Bad request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
           "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
           "500": { "description": "Internal error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
@@ -285,7 +299,7 @@
           }
         },
         "responses": {
-          "200": { "description": "Reward updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RewardResponse" } } } },
+          "200": { "description": "Reward updated", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RewardDetailResponse" } } } },
           "400": { "description": "Bad request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
           "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
           "500": { "description": "Internal error", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } }
@@ -335,7 +349,7 @@
           { "name": "Accept-Language", "in": "header", "schema": { "type": "string", "enum": ["th", "en"], "default": "th" } }
         ],
         "responses": {
-          "200": { "description": "Reward detail", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RewardResponse" } } } },
+          "200": { "description": "Reward detail", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RewardDetailResponse" } } } },
           "400": { "description": "Invalid ID", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
           "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },
           "404": { "description": "Not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } } },

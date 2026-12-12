@@ -45,6 +45,13 @@ func (r *rewardRepository) Update(reward domain.Reward) (*domain.Reward, error) 
 			return res.Error
 		}
 
+		if err := syncTiers(tx, reward); err != nil {
+			return err
+		}
+		if err := syncRewardUsers(tx, reward); err != nil {
+			return err
+		}
+
 		info := reward.RewardInfo
 		return tx.Model(&model.RewardInfo{}).Where("reward_id = ?", reward.ID).Updates(map[string]any{
 			"title_th":             info.TitleTH,
@@ -141,6 +148,87 @@ func (r *rewardRepository) SoftDelete(id uint) error {
 		return errs.ErrRewardNotFound
 	}
 	return nil
+}
+
+// syncTiers and syncRewardUsers make the stored list equal to the reward's,
+// writing only the difference so an unchanged list costs one read.
+func syncTiers(tx *gorm.DB, reward domain.Reward) error {
+	var current []string
+	if err := tx.Model(&model.Tier{}).Where("reward_id = ?", reward.ID).Pluck("tier_id", &current).Error; err != nil {
+		return err
+	}
+	wanted := make([]string, len(reward.Tiers))
+	for i, t := range reward.Tiers {
+		wanted[i] = t.TierID
+	}
+
+	add, remove := diff(current, wanted)
+	if len(remove) > 0 {
+		err := tx.Unscoped().Where("reward_id = ? AND tier_id IN ?", reward.ID, remove).Delete(&model.Tier{}).Error
+		if err != nil {
+			return err
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	rows := make([]model.Tier, len(add))
+	for i, id := range add {
+		rows[i] = model.Tier{RewardID: reward.ID, TierID: id}
+	}
+	return tx.CreateInBatches(rows, 500).Error
+}
+
+func syncRewardUsers(tx *gorm.DB, reward domain.Reward) error {
+	var current []string
+	if err := tx.Model(&model.RewardUser{}).Where("reward_id = ?", reward.ID).Pluck("user_id", &current).Error; err != nil {
+		return err
+	}
+	wanted := make([]string, len(reward.RewardUsers))
+	for i, u := range reward.RewardUsers {
+		wanted[i] = u.UserID
+	}
+
+	add, remove := diff(current, wanted)
+	for start := 0; start < len(remove); start += 500 {
+		batch := remove[start:min(start+500, len(remove))]
+		err := tx.Unscoped().Where("reward_id = ? AND user_id IN ?", reward.ID, batch).Delete(&model.RewardUser{}).Error
+		if err != nil {
+			return err
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	rows := make([]model.RewardUser, len(add))
+	for i, id := range add {
+		rows[i] = model.RewardUser{RewardID: reward.ID, UserID: id}
+	}
+	return tx.CreateInBatches(rows, 500).Error
+}
+
+// diff returns the values to add to and remove from current to reach wanted.
+func diff(current, wanted []string) (add, remove []string) {
+	have := make(map[string]struct{}, len(current))
+	for _, v := range current {
+		have[v] = struct{}{}
+	}
+	want := make(map[string]struct{}, len(wanted))
+	for _, v := range wanted {
+		if _, dup := want[v]; dup {
+			continue
+		}
+		want[v] = struct{}{}
+		if _, ok := have[v]; !ok {
+			add = append(add, v)
+		}
+	}
+	for v := range have {
+		if _, ok := want[v]; !ok {
+			remove = append(remove, v)
+		}
+	}
+	return add, remove
 }
 
 // --- mappers ---
