@@ -3,27 +3,27 @@ package dto
 import "github.com/pramot5525/reward-management/internal/core/domain"
 
 type RewardResponse struct {
-	ID               uint        `json:"id"`
-	RedeemPoint      int         `json:"redeemPoint"`
-	StartDate        string      `json:"startDate"`
-	EndDate          string      `json:"endDate"`
-	State            int         `json:"state"`
-	ConditionBy      string      `json:"conditionBy"`
-	IsLimitRedeem    bool        `json:"isLimitRedeem"`
-	CountLimitRedeem int         `json:"countLimitRedeem"`
+	ID               uint               `json:"id"`
+	RedeemPoint      int                `json:"redeemPoint"`
+	StartDate        string             `json:"startDate"`
+	EndDate          string             `json:"endDate"`
+	State            int                `json:"state"`
+	ConditionBy      string             `json:"conditionBy"`
+	IsLimitRedeem    bool               `json:"isLimitRedeem"`
+	CountLimitRedeem int                `json:"countLimitRedeem"`
 	Info             RewardInfoResponse `json:"info"`
 }
 
 type RewardInfoResponse struct {
-	Title          string `json:"title"`
-	Subtitle       string `json:"subtitle"`
-	Description    string `json:"description"`
-	TermCondition  string `json:"termCondition"`
-	BannerURL      string `json:"bannerUrl"`
-	LogoURL        string `json:"logoUrl"`
-	IsCodeDisplayed    bool `json:"isCodeDisplayed"`
-	IsQrDisplayed      bool `json:"isQrDisplayed"`
-	IsBarcodeDisplayed bool `json:"isBarcodeDisplayed"`
+	Title              string `json:"title"`
+	Subtitle           string `json:"subtitle"`
+	Description        string `json:"description"`
+	TermCondition      string `json:"termCondition"`
+	BannerURL          string `json:"bannerUrl"`
+	LogoURL            string `json:"logoUrl"`
+	IsCodeDisplayed    bool   `json:"isCodeDisplayed"`
+	IsQrDisplayed      bool   `json:"isQrDisplayed"`
+	IsBarcodeDisplayed bool   `json:"isBarcodeDisplayed"`
 }
 
 type PaginatedRewardResponse struct {

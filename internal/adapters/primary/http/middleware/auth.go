@@ -3,8 +3,8 @@ package middleware
 import (
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const UserIDKey = "userID"
@@ -19,11 +19,8 @@ func JWTAuth(secret string) fiber.Handler {
 		tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
 
 		token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
-			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-				return nil, fiber.ErrUnauthorized
-			}
 			return []byte(secret), nil
-		})
+		}, jwt.WithValidMethods([]string{"HS256", "HS384", "HS512"}))
 		if err != nil || !token.Valid {
 			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "invalid token"})
 		}
@@ -34,6 +31,9 @@ func JWTAuth(secret string) fiber.Handler {
 		}
 
 		userID, _ := claims["user_id"].(string)
+		if userID == "" {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "invalid claims"})
+		}
 		c.Locals(UserIDKey, userID)
 
 		return c.Next()

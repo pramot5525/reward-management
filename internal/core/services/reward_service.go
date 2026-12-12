@@ -1,8 +1,11 @@
 package services
 
 import (
+	"time"
+
 	"github.com/pramot5525/reward-management/internal/core/domain"
 	"github.com/pramot5525/reward-management/internal/core/ports/output"
+	"github.com/pramot5525/reward-management/pkg/errs"
 )
 
 type rewardService struct {
@@ -15,19 +18,43 @@ func NewRewardService(rewardRepo output.RewardRepository, cache output.CachePort
 }
 
 func (s *rewardService) CreateReward(reward domain.Reward) (*domain.Reward, error) {
+	if err := validateReward(reward); err != nil {
+		return nil, err
+	}
 	return s.rewardRepo.Create(reward)
 }
 
-func (s *rewardService) UpdateReward(reward domain.Reward) (*domain.Reward, error) {
-	return s.rewardRepo.Update(reward)
+func (s *rewardService) UpdateReward(rewardID uint, apply func(*domain.Reward)) (*domain.Reward, error) {
+	reward, err := s.rewardRepo.FindByID(rewardID)
+	if err != nil {
+		return nil, err
+	}
+	if reward == nil {
+		return nil, errs.ErrRewardNotFound
+	}
+
+	apply(reward)
+	reward.ID = rewardID
+
+	if err := validateReward(*reward); err != nil {
+		return nil, err
+	}
+	return s.rewardRepo.Update(*reward)
 }
 
 func (s *rewardService) GetRewards(userID string) ([]domain.Reward, error) {
-	return s.rewardRepo.FindAvailableForUser(userID)
+	return s.rewardRepo.FindAvailableForUser(userID, time.Now())
 }
 
 func (s *rewardService) GetRewardByID(rewardID uint) (*domain.Reward, error) {
-	return s.rewardRepo.FindByID(rewardID)
+	reward, err := s.rewardRepo.FindByID(rewardID)
+	if err != nil {
+		return nil, err
+	}
+	if reward == nil {
+		return nil, errs.ErrRewardNotFound
+	}
+	return reward, nil
 }
 
 func (s *rewardService) GetRewardList(page, limit int) ([]domain.Reward, int64, error) {
@@ -35,6 +62,16 @@ func (s *rewardService) GetRewardList(page, limit int) ([]domain.Reward, int64, 
 	return s.rewardRepo.FindAll(offset, limit)
 }
 
-func (s *redeemService) DeleteRewardCode(rewardID uint) error {
+func (s *rewardService) DeleteReward(rewardID uint) error {
 	return s.rewardRepo.SoftDelete(rewardID)
+}
+
+func validateReward(reward domain.Reward) error {
+	if reward.RedeemPoint < 1 {
+		return errs.BadRequest("redeemPoint must be at least 1")
+	}
+	if reward.EndDate.Before(reward.StartDate) {
+		return errs.BadRequest("endDate must not be before startDate")
+	}
+	return nil
 }

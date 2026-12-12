@@ -8,7 +8,7 @@ import (
 
 type RewardCode struct {
 	gorm.Model
-	RewardID    uint
+	RewardID    uint `gorm:"index"`
 	Code        string
 	IsAvailable bool
 	ExpiredDate *time.Time
@@ -18,7 +18,7 @@ type RewardCode struct {
 
 type RewardTransaction struct {
 	gorm.Model
-	RewardCodeID uint
+	RewardCodeID uint `gorm:"index"`
 	UserID       string
 	Status       string
 	ErrorMsg     string
@@ -26,13 +26,13 @@ type RewardTransaction struct {
 
 type Tier struct {
 	gorm.Model
-	RewardID uint
+	RewardID uint `gorm:"index"`
 	TierID   string
 }
 
 type RewardUser struct {
 	gorm.Model
-	RewardID uint
+	RewardID uint `gorm:"index"`
 	UserID   string
 }
 

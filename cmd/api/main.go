@@ -2,6 +2,9 @@ package main
 
 import (
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
@@ -54,7 +57,7 @@ func main() {
 
 	// Services (use cases)
 	rewardSvc := services.NewRewardService(rewardRepo, cacheAdapter)
-	rewardCodeSvc := services.NewRewardCodeService(rewardCodeRepo, cacheAdapter)
+	rewardCodeSvc := services.NewRewardCodeService(rewardRepo, rewardCodeRepo, cacheAdapter)
 	redeemSvc := services.NewRedeemService(rewardRepo, rewardCodeRepo, txRepo, cacheAdapter)
 	bucketSvc := services.NewBucketService(storageAdapter)
 	tierSvc := services.NewTierService(tierRepo)
@@ -76,5 +79,17 @@ func main() {
 	router := adapthttp.NewRouter(cfg.App.JWTSecret, rewardHandler, rewardCodeHandler, redeemHandler, bucketHandler, tierHandler)
 	router.Register(app)
 
-	log.Fatal(app.Listen(":" + cfg.App.Port))
+	// Stop accepting requests and let in-flight ones finish on SIGINT/SIGTERM.
+	go func() {
+		quit := make(chan os.Signal, 1)
+		signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+		<-quit
+		if err := app.Shutdown(); err != nil {
+			log.Println("shutdown error:", err)
+		}
+	}()
+
+	if err := app.Listen(":" + cfg.App.Port); err != nil {
+		log.Fatal("server error: ", err)
+	}
 }

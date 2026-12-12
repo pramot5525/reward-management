@@ -31,19 +31,19 @@ func (r *Router) Register(app *fiber.App) {
 		return c.JSON(fiber.Map{"status": "UP"})
 	})
 
+	auth := middleware.JWTAuth(r.jwtSecret)
+
 	bucket := app.Group("/bucket")
-	bucket.Post("/image", r.bucket.UploadImage)
+	bucket.Post("/image", auth, r.bucket.UploadImage)
 	bucket.Get("/ping", r.bucket.Ping)
 
-	api := app.Group("/api/v1", middleware.JWTAuth(r.jwtSecret))
+	api := app.Group("/api/v1", auth)
 
 	reward := api.Group("/reward")
 	reward.Post("", r.reward.Create)
 	reward.Put("", r.reward.Update)
 	reward.Get("", r.reward.GetAvailable)
 	reward.Get("/list", r.reward.GetList)
-	reward.Get("/:rewardId", r.reward.GetByID)
-	reward.Delete("/:rewardId", r.reward.Delete)
 
 	reward.Post("/code", r.rewardCode.Create)
 	reward.Put("/code", r.rewardCode.Update)
@@ -51,6 +51,10 @@ func (r *Router) Register(app *fiber.App) {
 
 	reward.Post("/redeem", r.redeem.Redeem)
 	reward.Get("/redeem", r.redeem.GetUserRedeemed)
+
+	// Registered last: the parameter would otherwise shadow /list, /code and /redeem.
+	reward.Get("/:rewardId", r.reward.GetByID)
+	reward.Delete("/:rewardId", r.reward.Delete)
 
 	public := app.Group("/api/public")
 	public.Get("/tiers", r.tier.GetTiers)

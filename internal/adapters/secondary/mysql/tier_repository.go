@@ -16,13 +16,10 @@ func NewTierRepository(db *gorm.DB) *tierRepository {
 
 func (r *tierRepository) FindAll() ([]domain.LoyaltyTier, int64, error) {
 	var tiers []model.LoyaltyTier
-	var total int64
-
-	r.db.Model(&model.LoyaltyTier{}).Count(&total)
-
-	if err := r.db.Find(&tiers).Error; err != nil {
+	if err := r.db.Order("id").Find(&tiers).Error; err != nil {
 		return nil, 0, err
 	}
+	total := int64(len(tiers))
 
 	result := make([]domain.LoyaltyTier, len(tiers))
 	for i, t := range tiers {

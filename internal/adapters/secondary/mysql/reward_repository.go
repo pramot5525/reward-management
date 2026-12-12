@@ -1,8 +1,12 @@
 package mysql
 
 import (
+	"errors"
+	"time"
+
 	"github.com/pramot5525/reward-management/internal/adapters/secondary/mysql/model"
 	"github.com/pramot5525/reward-management/internal/core/domain"
+	"github.com/pramot5525/reward-management/pkg/errs"
 	"gorm.io/gorm"
 )
 
@@ -27,41 +31,49 @@ func (r *rewardRepository) Create(reward domain.Reward) (*domain.Reward, error) 
 }
 
 func (r *rewardRepository) Update(reward domain.Reward) (*domain.Reward, error) {
-	var m model.Reward
-	if err := r.db.First(&m, reward.ID).Error; err != nil {
-		return nil, err
-	}
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&model.Reward{}).
+			Where("id = ? AND state != ?", reward.ID, int(domain.RewardStateDeleted)).
+			Updates(map[string]any{
+				"redeem_point":       reward.RedeemPoint,
+				"start_date":         reward.StartDate,
+				"end_date":           reward.EndDate,
+				"is_limit_redeem":    reward.IsLimitRedeem,
+				"count_limit_redeem": reward.CountLimitRedeem,
+			})
+		if res.Error != nil {
+			return res.Error
+		}
 
-	m.RedeemPoint = reward.RedeemPoint
-	m.IsLimitRedeem = reward.IsLimitRedeem
-	m.CountLimitRedeem = reward.CountLimitRedeem
-	if !reward.StartDate.IsZero() {
-		m.StartDate = reward.StartDate
-	}
-	if !reward.EndDate.IsZero() {
-		m.EndDate = reward.EndDate
-	}
-
-	if err := r.db.Save(&m).Error; err != nil {
-		return nil, err
-	}
-
-	// update reward info
-	r.db.Model(&model.RewardInfo{}).Where("reward_id = ?", m.ID).Updates(map[string]any{
-		"title_th":             reward.RewardInfo.TitleTH,
-		"subtitle_th":          reward.RewardInfo.SubtitleTH,
-		"description_th":       reward.RewardInfo.DescriptionTH,
-		"term_condition_th":    reward.RewardInfo.TermConditionTH,
-		"title_en":             reward.RewardInfo.TitleEN,
-		"subtitle_en":          reward.RewardInfo.SubtitleEN,
-		"description_en":       reward.RewardInfo.DescriptionEN,
-		"term_condition_en":    reward.RewardInfo.TermConditionEN,
-		"banner_url":           reward.RewardInfo.BannerURL,
-		"logo_url":             reward.RewardInfo.LogoURL,
+		info := reward.RewardInfo
+		return tx.Model(&model.RewardInfo{}).Where("reward_id = ?", reward.ID).Updates(map[string]any{
+			"title_th":             info.TitleTH,
+			"subtitle_th":          info.SubtitleTH,
+			"description_th":       info.DescriptionTH,
+			"term_condition_th":    info.TermConditionTH,
+			"title_en":             info.TitleEN,
+			"subtitle_en":          info.SubtitleEN,
+			"description_en":       info.DescriptionEN,
+			"term_condition_en":    info.TermConditionEN,
+			"banner_url":           info.BannerURL,
+			"logo_url":             info.LogoURL,
+			"is_code_displayed":    info.IsCodeDisplayed,
+			"is_qr_displayed":      info.IsQrDisplayed,
+			"is_barcode_displayed": info.IsBarcodeDisplayed,
+		}).Error
 	})
+	if err != nil {
+		return nil, err
+	}
 
-	result := toDomain(m)
-	return &result, nil
+	updated, err := r.FindByID(reward.ID)
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, errs.ErrRewardNotFound
+	}
+	return updated, nil
 }
 
 func (r *rewardRepository) FindByID(id uint) (*domain.Reward, error) {
@@ -69,7 +81,7 @@ func (r *rewardRepository) FindByID(id uint) (*domain.Reward, error) {
 	err := r.db.Preload("RewardInfo").Preload("Tiers").Preload("RewardUsers").
 		Where("id = ? AND state != ?", id, int(domain.RewardStateDeleted)).
 		First(&m).Error
-	if err == gorm.ErrRecordNotFound {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
 	if err != nil {
@@ -79,10 +91,18 @@ func (r *rewardRepository) FindByID(id uint) (*domain.Reward, error) {
 	return &result, nil
 }
 
-func (r *rewardRepository) FindAvailableForUser(userID string) ([]domain.Reward, error) {
+func (r *rewardRepository) FindAvailableForUser(userID string, now time.Time) ([]domain.Reward, error) {
 	var rewards []model.Reward
+	// end_date is an inclusive calendar date, so a reward is still running
+	// until 24h after it. User-conditioned rewards are only listed for the
+	// users they were assigned to.
 	err := r.db.Preload("RewardInfo").Preload("Tiers").Preload("RewardUsers").
 		Where("state = ?", int(domain.RewardStateActive)).
+		Where("start_date <= ? AND end_date > ?", now, now.AddDate(0, 0, -1)).
+		Where("condition_by <> ? OR EXISTS (?)", string(domain.ConditionByUserID),
+			r.db.Model(&model.RewardUser{}).Select("1").
+				Where("reward_users.reward_id = rewards.id AND reward_users.user_id = ?", userID)).
+		Order("id").
 		Find(&rewards).Error
 	if err != nil {
 		return nil, err
@@ -94,11 +114,14 @@ func (r *rewardRepository) FindAll(offset, limit int) ([]domain.Reward, int64, e
 	var rewards []model.Reward
 	var total int64
 
-	r.db.Model(&model.Reward{}).Where("state != ?", int(domain.RewardStateDeleted)).Count(&total)
+	err := r.db.Model(&model.Reward{}).Where("state != ?", int(domain.RewardStateDeleted)).Count(&total).Error
+	if err != nil {
+		return nil, 0, err
+	}
 
-	err := r.db.Preload("RewardInfo").
+	err = r.db.Preload("RewardInfo").
 		Where("state != ?", int(domain.RewardStateDeleted)).
-		Offset(offset).Limit(limit).
+		Order("id").Offset(offset).Limit(limit).
 		Find(&rewards).Error
 	if err != nil {
 		return nil, 0, err
@@ -107,8 +130,16 @@ func (r *rewardRepository) FindAll(offset, limit int) ([]domain.Reward, int64, e
 }
 
 func (r *rewardRepository) SoftDelete(id uint) error {
-	return r.db.Model(&model.Reward{}).Where("id = ?", id).
-		Update("state", int(domain.RewardStateDeleted)).Error
+	res := r.db.Model(&model.Reward{}).
+		Where("id = ? AND state != ?", id, int(domain.RewardStateDeleted)).
+		Update("state", int(domain.RewardStateDeleted))
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errs.ErrRewardNotFound
+	}
+	return nil
 }
 
 // --- mappers ---

@@ -22,7 +22,7 @@ type Reward struct {
 
 type RewardInfo struct {
 	gorm.Model
-	RewardID           uint
+	RewardID           uint `gorm:"index"`
 	TitleTH            string
 	SubtitleTH         string
 	DescriptionTH      string
