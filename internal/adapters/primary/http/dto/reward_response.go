@@ -33,6 +33,25 @@ type PaginatedRewardResponse struct {
 	Limit int              `json:"limit"`
 }
 
+// RewardDetailResponse is a single reward including who may redeem it.
+type RewardDetailResponse struct {
+	RewardResponse
+	Tiers   []string `json:"tiers"`
+	UserIDs []string `json:"userIds"`
+}
+
+func ToRewardDetailResponse(r domain.Reward, lang string) RewardDetailResponse {
+	tiers := make([]string, len(r.Tiers))
+	for i, t := range r.Tiers {
+		tiers[i] = t.TierID
+	}
+	userIDs := make([]string, len(r.RewardUsers))
+	for i, u := range r.RewardUsers {
+		userIDs[i] = u.UserID
+	}
+	return RewardDetailResponse{RewardResponse: ToRewardResponse(r, lang), Tiers: tiers, UserIDs: userIDs}
+}
+
 func ToRewardResponse(r domain.Reward, lang string) RewardResponse {
 	info := RewardInfoResponse{
 		BannerURL:          r.RewardInfo.BannerURL,
