@@ -1,10 +1,11 @@
 package services
 
 import (
-	"errors"
+	"time"
 
 	"github.com/pramot5525/reward-management/internal/core/domain"
 	"github.com/pramot5525/reward-management/internal/core/ports/output"
+	"github.com/pramot5525/reward-management/pkg/errs"
 )
 
 type redeemService struct {
@@ -12,6 +13,7 @@ type redeemService struct {
 	rewardCodeRepo  output.RewardCodeRepository
 	transactionRepo output.RewardTransactionRepository
 	cache           output.CachePort
+	now             func() time.Time
 }
 
 func NewRedeemService(
@@ -25,6 +27,7 @@ func NewRedeemService(
 		rewardCodeRepo:  rewardCodeRepo,
 		transactionRepo: transactionRepo,
 		cache:           cache,
+		now:             time.Now,
 	}
 }
 
@@ -34,15 +37,32 @@ func (s *redeemService) RedeemReward(userID string, rewardID uint) (*domain.Rewa
 		return nil, err
 	}
 	if reward == nil {
-		return nil, errors.New("reward not found")
+		return nil, errs.ErrRewardNotFound
 	}
 
-	// TODO: validate expiry, check limit, atomic redeem
-	code, err := s.rewardCodeRepo.FindAvailableByRewardID(rewardID)
-	if err != nil {
-		return nil, err
+	now := s.now()
+	switch {
+	case reward.State != domain.RewardStateActive || !reward.IsStarted(now):
+		return nil, errs.ErrRewardNotAvailable
+	case reward.IsExpired(now):
+		return nil, errs.ErrRewardExpired
+	case !reward.IsEligible(userID):
+		return nil, errs.ErrNotEligible
 	}
 
-	_ = userID
-	return code, nil
+	userLimit := 0
+	if reward.IsLimitRedeem {
+		userLimit = reward.CountLimitRedeem
+		if userLimit < 1 {
+			return nil, errs.ErrFullyRedeemedForUser
+		}
+	}
+
+	// The limit check, code hand-out and transaction record happen in one
+	// database transaction inside the repository.
+	return s.rewardCodeRepo.Redeem(userID, rewardID, userLimit, now)
+}
+
+func (s *redeemService) GetUserRedeemed(userID string) ([]domain.RewardTransaction, error) {
+	return s.transactionRepo.FindByUserID(userID)
 }

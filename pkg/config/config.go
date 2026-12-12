@@ -1,6 +1,11 @@
 package config
 
-import "github.com/spf13/viper"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/viper"
+)
 
 type Config struct {
 	App      AppConfig
@@ -25,8 +30,8 @@ type DatabaseConfig struct {
 }
 
 type AWSConfig struct {
-	S3Bucket          string `mapstructure:"AWS_S3BUCKET"`
-	CDN               string `mapstructure:"AWS_CDN"`
+	S3Bucket           string `mapstructure:"AWS_S3BUCKET"`
+	CDN                string `mapstructure:"AWS_CDN"`
 	LocalstackEndpoint string `mapstructure:"AWS_LOCALSTACK_ENDPOINT"` // set only on local env
 }
 
@@ -38,6 +43,8 @@ type CacheConfig struct {
 
 func Load() (*Config, error) {
 	viper.AutomaticEnv()
+	viper.SetDefault("APP_PORT", "8080")
+	viper.SetDefault("DATABASE_MYSQL_PORT", "3306")
 
 	cfg := &Config{
 		App: AppConfig{
@@ -64,5 +71,30 @@ func Load() (*Config, error) {
 			DB:       viper.GetInt("REDIS_DB"),
 		},
 	}
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+// validate fails fast on settings the service cannot run safely without.
+// An empty JWT secret in particular would make every HMAC token forgeable.
+func (c *Config) validate() error {
+	required := map[string]string{
+		"APP_JWT_SECRET":          c.App.JWTSecret,
+		"DATABASE_MYSQL_HOST":     c.Database.Host,
+		"DATABASE_MYSQL_USERNAME": c.Database.Username,
+		"DATABASE_MYSQL_NAME":     c.Database.Name,
+		"AWS_S3BUCKET":            c.AWS.S3Bucket,
+	}
+	var missing []string
+	for name, value := range required {
+		if value == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }

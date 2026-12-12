@@ -2,14 +2,22 @@ package logger
 
 import "go.uber.org/zap"
 
-var Log *zap.Logger
+// Log is a no-op logger until Init is called, so packages can log safely in tests.
+var Log = zap.NewNop()
 
 func Init(env string) error {
-	var err error
+	var (
+		l   *zap.Logger
+		err error
+	)
 	if env == "production" {
-		Log, err = zap.NewProduction()
+		l, err = zap.NewProduction()
 	} else {
-		Log, err = zap.NewDevelopment()
+		l, err = zap.NewDevelopment()
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	Log = l
+	return nil
 }

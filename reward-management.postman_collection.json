@@ -35,7 +35,9 @@
           "request": {
             "method": "POST",
             "url": "{{base_url}}/bucket/image",
-            "header": [],
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
             "body": {
               "mode": "formdata",
               "formdata": [

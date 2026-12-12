@@ -4,15 +4,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
 	"github.com/pramot5525/reward-management/internal/adapters/primary/http/dto"
-	"github.com/pramot5525/reward-management/internal/adapters/primary/http/middleware"
 	"github.com/pramot5525/reward-management/internal/core/domain"
 	"github.com/pramot5525/reward-management/internal/core/ports/input"
 )
-
-var validate = validator.New()
 
 type RewardHandler struct {
 	usecase input.RewardUsecase
@@ -24,20 +20,17 @@ func NewRewardHandler(usecase input.RewardUsecase) *RewardHandler {
 
 func (h *RewardHandler) Create(c *fiber.Ctx) error {
 	var req dto.CreateRewardRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
-	}
-	if err := validate.Struct(req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	if ok, err := parseBody(c, &req); !ok {
+		return err
 	}
 
-	startDate, err := time.Parse("2006-01-02", req.StartDate)
+	startDate, err := parseDate(req.StartDate)
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid startDate, use YYYY-MM-DD"})
+		return badRequest(c, "invalid startDate, use YYYY-MM-DD")
 	}
-	endDate, err := time.Parse("2006-01-02", req.EndDate)
+	endDate, err := parseDate(req.EndDate)
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid endDate, use YYYY-MM-DD"})
+		return badRequest(c, "invalid endDate, use YYYY-MM-DD")
 	}
 
 	tiers := make([]domain.Tier, len(req.Tiers))
@@ -77,7 +70,7 @@ func (h *RewardHandler) Create(c *fiber.Ctx) error {
 
 	created, err := h.usecase.CreateReward(reward)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	return c.Status(fiber.StatusCreated).JSON(dto.ToRewardResponse(*created, c.Get("Accept-Language", "th")))
@@ -85,62 +78,66 @@ func (h *RewardHandler) Create(c *fiber.Ctx) error {
 
 func (h *RewardHandler) Update(c *fiber.Ctx) error {
 	var req dto.UpdateRewardRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
-	}
-	if err := validate.Struct(req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	if ok, err := parseBody(c, &req); !ok {
+		return err
 	}
 
-	reward := domain.Reward{
-		ID:               req.ID,
-		RedeemPoint:      req.RedeemPoint,
-		IsLimitRedeem:    req.IsLimitRedeem,
-		CountLimitRedeem: req.CountLimitRedeem,
-	}
+	var startDate, endDate time.Time
+	var err error
 	if req.StartDate != "" {
-		t, err := time.Parse("2006-01-02", req.StartDate)
-		if err != nil {
-			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid startDate"})
+		if startDate, err = parseDate(req.StartDate); err != nil {
+			return badRequest(c, "invalid startDate, use YYYY-MM-DD")
 		}
-		reward.StartDate = t
 	}
 	if req.EndDate != "" {
-		t, err := time.Parse("2006-01-02", req.EndDate)
-		if err != nil {
-			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid endDate"})
+		if endDate, err = parseDate(req.EndDate); err != nil {
+			return badRequest(c, "invalid endDate, use YYYY-MM-DD")
 		}
-		reward.EndDate = t
-	}
-	if req.InfoTH != nil {
-		reward.RewardInfo.TitleTH = req.InfoTH.Title
-		reward.RewardInfo.SubtitleTH = req.InfoTH.Subtitle
-		reward.RewardInfo.DescriptionTH = req.InfoTH.Description
-		reward.RewardInfo.TermConditionTH = req.InfoTH.TermCondition
-		reward.RewardInfo.BannerURL = req.InfoTH.BannerURL
-		reward.RewardInfo.LogoURL = req.InfoTH.LogoURL
-	}
-	if req.InfoEN != nil {
-		reward.RewardInfo.TitleEN = req.InfoEN.Title
-		reward.RewardInfo.SubtitleEN = req.InfoEN.Subtitle
-		reward.RewardInfo.DescriptionEN = req.InfoEN.Description
-		reward.RewardInfo.TermConditionEN = req.InfoEN.TermCondition
 	}
 
-	updated, err := h.usecase.UpdateReward(reward)
+	// Only the fields present in the request are changed.
+	updated, err := h.usecase.UpdateReward(req.ID, func(reward *domain.Reward) {
+		if req.RedeemPoint != nil {
+			reward.RedeemPoint = *req.RedeemPoint
+		}
+		if req.IsLimitRedeem != nil {
+			reward.IsLimitRedeem = *req.IsLimitRedeem
+		}
+		if req.CountLimitRedeem != nil {
+			reward.CountLimitRedeem = *req.CountLimitRedeem
+		}
+		if !startDate.IsZero() {
+			reward.StartDate = startDate
+		}
+		if !endDate.IsZero() {
+			reward.EndDate = endDate
+		}
+		if req.InfoTH != nil {
+			reward.RewardInfo.TitleTH = req.InfoTH.Title
+			reward.RewardInfo.SubtitleTH = req.InfoTH.Subtitle
+			reward.RewardInfo.DescriptionTH = req.InfoTH.Description
+			reward.RewardInfo.TermConditionTH = req.InfoTH.TermCondition
+			reward.RewardInfo.BannerURL = req.InfoTH.BannerURL
+			reward.RewardInfo.LogoURL = req.InfoTH.LogoURL
+		}
+		if req.InfoEN != nil {
+			reward.RewardInfo.TitleEN = req.InfoEN.Title
+			reward.RewardInfo.SubtitleEN = req.InfoEN.Subtitle
+			reward.RewardInfo.DescriptionEN = req.InfoEN.Description
+			reward.RewardInfo.TermConditionEN = req.InfoEN.TermCondition
+		}
+	})
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	return c.JSON(dto.ToRewardResponse(*updated, c.Get("Accept-Language", "th")))
 }
 
 func (h *RewardHandler) GetAvailable(c *fiber.Ctx) error {
-	userID := c.Locals(middleware.UserIDKey).(string)
-
-	rewards, err := h.usecase.GetRewards(userID)
+	rewards, err := h.usecase.GetRewards(userID(c))
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	lang := c.Get("Accept-Language", "th")
@@ -152,17 +149,14 @@ func (h *RewardHandler) GetAvailable(c *fiber.Ctx) error {
 }
 
 func (h *RewardHandler) GetByID(c *fiber.Ctx) error {
-	id, err := strconv.Atoi(c.Params("rewardId"))
-	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid rewardId"})
+	id, ok := parseID(c.Params("rewardId"))
+	if !ok {
+		return badRequest(c, "invalid rewardId")
 	}
 
-	reward, err := h.usecase.GetRewardByID(uint(id))
+	reward, err := h.usecase.GetRewardByID(id)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
-	}
-	if reward == nil {
-		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "reward not found"})
+		return respondError(c, err)
 	}
 
 	return c.JSON(dto.ToRewardResponse(*reward, c.Get("Accept-Language", "th")))
@@ -180,7 +174,7 @@ func (h *RewardHandler) GetList(c *fiber.Ctx) error {
 
 	rewards, total, err := h.usecase.GetRewardList(page, limit)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	lang := c.Get("Accept-Language", "th")
@@ -192,13 +186,13 @@ func (h *RewardHandler) GetList(c *fiber.Ctx) error {
 }
 
 func (h *RewardHandler) Delete(c *fiber.Ctx) error {
-	id, err := strconv.Atoi(c.Params("rewardId"))
-	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid rewardId"})
+	id, ok := parseID(c.Params("rewardId"))
+	if !ok {
+		return badRequest(c, "invalid rewardId")
 	}
 
-	if err := h.usecase.DeleteReward(uint(id)); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	if err := h.usecase.DeleteReward(id); err != nil {
+		return respondError(c, err)
 	}
 
 	return c.SendStatus(fiber.StatusNoContent)

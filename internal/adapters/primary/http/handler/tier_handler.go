@@ -23,7 +23,7 @@ type tierDetailResponse struct {
 func (h *TierHandler) GetTiers(c *fiber.Ctx) error {
 	tiers, total, err := h.usecase.GetTiers()
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	data := make([]tierDetailResponse, len(tiers))

@@ -17,24 +17,24 @@ func NewRewardCodeHandler(usecase input.RewardCodeUsecase) *RewardCodeHandler {
 
 func (h *RewardCodeHandler) Create(c *fiber.Ctx) error {
 	var req dto.CreateRewardCodesRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
-	}
-	if err := validate.Struct(req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	if ok, err := parseBody(c, &req); !ok {
+		return err
 	}
 
+	actor := userID(c)
 	codes := make([]domain.RewardCode, len(req.Codes))
 	for i, code := range req.Codes {
 		codes[i] = domain.RewardCode{
 			Code:        code,
 			IsAvailable: true,
 			ExpiredDate: req.ExpiredDate,
+			CreatedBy:   actor,
+			UpdatedBy:   actor,
 		}
 	}
 
 	if err := h.usecase.CreateRewardCodes(req.RewardID, codes); err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"message": "codes created", "count": len(codes)})
@@ -42,33 +42,31 @@ func (h *RewardCodeHandler) Create(c *fiber.Ctx) error {
 
 func (h *RewardCodeHandler) Update(c *fiber.Ctx) error {
 	var req dto.UpdateRewardCodeRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
-	}
-	if err := validate.Struct(req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	if ok, err := parseBody(c, &req); !ok {
+		return err
 	}
 
 	updated, err := h.usecase.UpdateRewardCode(domain.RewardCode{
 		ID:          req.ID,
 		IsAvailable: req.IsAvailable,
+		UpdatedBy:   userID(c),
 	})
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	return c.JSON(fiber.Map{"id": updated.ID, "isAvailable": updated.IsAvailable})
 }
 
 func (h *RewardCodeHandler) GetByRewardID(c *fiber.Ctx) error {
-	rewardID := c.QueryInt("rewardId", 0)
-	if rewardID == 0 {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "rewardId is required"})
+	rewardID, ok := parseID(c.Query("rewardId"))
+	if !ok {
+		return badRequest(c, "rewardId is required")
 	}
 
-	codes, err := h.usecase.GetRewardCodes(uint(rewardID))
+	codes, err := h.usecase.GetRewardCodes(rewardID)
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	res := make([]fiber.Map, len(codes))

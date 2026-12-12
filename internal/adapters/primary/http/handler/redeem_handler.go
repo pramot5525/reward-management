@@ -3,7 +3,6 @@ package handler
 import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/pramot5525/reward-management/internal/adapters/primary/http/dto"
-	"github.com/pramot5525/reward-management/internal/adapters/primary/http/middleware"
 	"github.com/pramot5525/reward-management/internal/core/ports/input"
 )
 
@@ -17,18 +16,13 @@ func NewRedeemHandler(usecase input.RedeemUsecase) *RedeemHandler {
 
 func (h *RedeemHandler) Redeem(c *fiber.Ctx) error {
 	var req dto.RedeemRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
-	}
-	if err := validate.Struct(req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+	if ok, err := parseBody(c, &req); !ok {
+		return err
 	}
 
-	userID := c.Locals(middleware.UserIDKey).(string)
-
-	code, err := h.usecase.RedeemReward(userID, req.RewardID)
+	code, err := h.usecase.RedeemReward(userID(c), req.RewardID)
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	return c.JSON(fiber.Map{
@@ -38,11 +32,9 @@ func (h *RedeemHandler) Redeem(c *fiber.Ctx) error {
 }
 
 func (h *RedeemHandler) GetUserRedeemed(c *fiber.Ctx) error {
-	userID := c.Locals(middleware.UserIDKey).(string)
-
-	transactions, err := h.usecase.GetUserRedeemed(userID)
+	transactions, err := h.usecase.GetUserRedeemed(userID(c))
 	if err != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		return respondError(c, err)
 	}
 
 	res := make([]fiber.Map, len(transactions))
