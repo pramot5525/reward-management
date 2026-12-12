@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
@@ -43,6 +44,13 @@ func parseBody(c *fiber.Ctx, dst any) (bool, error) {
 		return false, badRequest(c, err.Error())
 	}
 	return true, nil
+}
+
+// parseDate reads a YYYY-MM-DD calendar date as midnight in the server's
+// time zone, matching how the database connection reads dates back
+// (loc=Local). Set TZ to the business time zone.
+func parseDate(value string) (time.Time, error) {
+	return time.ParseInLocation(dateLayout, value, time.Local)
 }
 
 func parseID(value string) (uint, bool) {

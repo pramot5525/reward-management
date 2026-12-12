@@ -35,7 +35,7 @@ func main() {
 	}
 
 	// Database
-	db, err := datasource.NewMySQL(cfg.Database)
+	db, err := datasource.NewMySQL(cfg.Database, cfg.App.Env == "production")
 	if err != nil {
 		log.Fatal("failed to connect mysql:", err)
 	}
@@ -70,7 +70,7 @@ func main() {
 	tierHandler := handler.NewTierHandler(tierSvc)
 
 	// Fiber app
-	app := fiber.New()
+	app := fiber.New(fiber.Config{ErrorHandler: adapthttp.ErrorHandler})
 	app.Use(recover.New())
 	app.Use(cors.New(cors.Config{AllowOrigins: cfg.App.OriginDomain}))
 

@@ -35,6 +35,8 @@ go run scripts/gen_token.go user-001
 
 Set through environment variables; see `.env.example` for the full list. The service refuses to start without `APP_JWT_SECRET`, `DATABASE_MYSQL_HOST`, `DATABASE_MYSQL_USERNAME`, `DATABASE_MYSQL_NAME` and `AWS_S3BUCKET`. Leave `AWS_LOCALSTACK_ENDPOINT` unset outside local development to use real AWS credentials.
 
+Reward dates (`startDate`, `endDate`) are calendar dates in the server's time zone, so set `TZ` (for example `TZ=Asia/Bangkok`) to the time zone the business runs in; without it the day boundaries are UTC.
+
 ## Redemption rules
 
 `POST /api/v1/reward/redeem` hands out one code when all of these hold:
@@ -45,6 +47,8 @@ Set through environment variables; see `.env.example` for the full list. The ser
 - an available, unexpired code remains
 
 The limit check, code hand-out and transaction record run in one database transaction that locks the reward row, so concurrent requests cannot share a code or exceed the limit.
+
+Code values must be unique within a reward, and a code that a user has redeemed cannot be made available again.
 
 Errors are returned as `{"error": "...", "code": 400003}`; codes are listed in `pkg/errs/errors.go`.
 

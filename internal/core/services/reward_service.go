@@ -73,5 +73,13 @@ func validateReward(reward domain.Reward) error {
 	if reward.EndDate.Before(reward.StartDate) {
 		return errs.BadRequest("endDate must not be before startDate")
 	}
+	if reward.IsLimitRedeem && reward.CountLimitRedeem < 1 {
+		return errs.BadRequest("countLimitRedeem must be at least 1 when isLimitRedeem is set")
+	}
+	// The user list cannot be changed after creation, so an empty one would
+	// leave the reward unredeemable for good.
+	if reward.ConditionBy == domain.ConditionByUserID && len(reward.RewardUsers) == 0 {
+		return errs.BadRequest("userIds is required when conditionBy is userId")
+	}
 	return nil
 }

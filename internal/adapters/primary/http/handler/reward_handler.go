@@ -24,11 +24,11 @@ func (h *RewardHandler) Create(c *fiber.Ctx) error {
 		return err
 	}
 
-	startDate, err := time.Parse(dateLayout, req.StartDate)
+	startDate, err := parseDate(req.StartDate)
 	if err != nil {
 		return badRequest(c, "invalid startDate, use YYYY-MM-DD")
 	}
-	endDate, err := time.Parse(dateLayout, req.EndDate)
+	endDate, err := parseDate(req.EndDate)
 	if err != nil {
 		return badRequest(c, "invalid endDate, use YYYY-MM-DD")
 	}
@@ -85,12 +85,12 @@ func (h *RewardHandler) Update(c *fiber.Ctx) error {
 	var startDate, endDate time.Time
 	var err error
 	if req.StartDate != "" {
-		if startDate, err = time.Parse(dateLayout, req.StartDate); err != nil {
+		if startDate, err = parseDate(req.StartDate); err != nil {
 			return badRequest(c, "invalid startDate, use YYYY-MM-DD")
 		}
 	}
 	if req.EndDate != "" {
-		if endDate, err = time.Parse(dateLayout, req.EndDate); err != nil {
+		if endDate, err = parseDate(req.EndDate); err != nil {
 			return badRequest(c, "invalid endDate, use YYYY-MM-DD")
 		}
 	}

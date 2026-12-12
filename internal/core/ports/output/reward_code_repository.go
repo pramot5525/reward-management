@@ -8,7 +8,11 @@ import (
 
 type RewardCodeRepository interface {
 	CreateBatch(codes []domain.RewardCode) error
-	// Update changes a code's availability; errs.ErrRewardCodeNotFound if it does not exist.
+	// ExistingCodes returns which of the given code values the reward already has.
+	ExistingCodes(rewardID uint, codes []string) ([]string, error)
+	// Update changes a code's availability. It returns errs.ErrRewardCodeNotFound
+	// if the code does not exist and errs.ErrRewardCodeRedeemed when asked to
+	// make a code available again after a user has redeemed it.
 	Update(code domain.RewardCode) (*domain.RewardCode, error)
 	FindByRewardID(rewardID uint) ([]domain.RewardCode, error)
 	// Redeem atomically hands one available, unexpired code of the reward to the

@@ -37,6 +37,17 @@ func (r *rewardCodeRepository) CreateBatch(codes []domain.RewardCode) error {
 	return r.db.CreateInBatches(models, 500).Error
 }
 
+func (r *rewardCodeRepository) ExistingCodes(rewardID uint, codes []string) ([]string, error) {
+	var existing []string
+	if len(codes) == 0 {
+		return existing, nil
+	}
+	err := r.db.Model(&model.RewardCode{}).
+		Where("reward_id = ? AND code IN ?", rewardID, codes).
+		Pluck("code", &existing).Error
+	return existing, err
+}
+
 func (r *rewardCodeRepository) Update(code domain.RewardCode) (*domain.RewardCode, error) {
 	var m model.RewardCode
 	if err := r.db.First(&m, code.ID).Error; err != nil {
@@ -44,6 +55,21 @@ func (r *rewardCodeRepository) Update(code domain.RewardCode) (*domain.RewardCod
 			return nil, errs.ErrRewardCodeNotFound
 		}
 		return nil, err
+	}
+
+	// A redeemed code belongs to the user who got it; re-enabling it would
+	// hand the same code to someone else.
+	if code.IsAvailable && !m.IsAvailable {
+		var redeemed int64
+		err := r.db.Model(&model.RewardTransaction{}).
+			Where("reward_code_id = ? AND status = ?", m.ID, string(domain.TransactionStatusSuccess)).
+			Count(&redeemed).Error
+		if err != nil {
+			return nil, err
+		}
+		if redeemed > 0 {
+			return nil, errs.ErrRewardCodeRedeemed
+		}
 	}
 
 	updates := map[string]any{"is_available": code.IsAvailable, "updated_by": code.UpdatedBy}

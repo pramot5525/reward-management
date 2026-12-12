@@ -95,8 +95,9 @@ func (r *rewardRepository) FindAvailableForUser(userID string, now time.Time) ([
 	var rewards []model.Reward
 	// end_date is an inclusive calendar date, so a reward is still running
 	// until 24h after it. User-conditioned rewards are only listed for the
-	// users they were assigned to.
-	err := r.db.Preload("RewardInfo").Preload("Tiers").Preload("RewardUsers").
+	// users they were assigned to. Tiers and user lists are not loaded: the
+	// listing does not need them and user lists can be large.
+	err := r.db.Preload("RewardInfo").
 		Where("state = ?", int(domain.RewardStateActive)).
 		Where("start_date <= ? AND end_date > ?", now, now.AddDate(0, 0, -1)).
 		Where("condition_by <> ? OR EXISTS (?)", string(domain.ConditionByUserID),

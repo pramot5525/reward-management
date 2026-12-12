@@ -5,9 +5,9 @@ package errs
 import "net/http"
 
 type AppError struct {
-	Status  int    `json:"-"`
-	Code    int    `json:"code"`
-	Message string `json:"message"`
+	Status  int // suggested HTTP status
+	Code    int // stable application error code
+	Message string
 }
 
 func (e *AppError) Error() string { return e.Message }
@@ -21,6 +21,8 @@ var (
 	ErrNotEligible          = &AppError{Status: http.StatusForbidden, Code: 403001, Message: "user is not eligible for this reward"}
 	ErrRewardNotFound       = &AppError{Status: http.StatusNotFound, Code: 404001, Message: "reward not found"}
 	ErrRewardCodeNotFound   = &AppError{Status: http.StatusNotFound, Code: 404002, Message: "reward code not found"}
+	ErrRewardCodeExists     = &AppError{Status: http.StatusConflict, Code: 409001, Message: "reward code already exists for this reward"}
+	ErrRewardCodeRedeemed   = &AppError{Status: http.StatusConflict, Code: 409002, Message: "reward code has already been redeemed"}
 )
 
 // BadRequest builds a validation error with a caller-supplied message.

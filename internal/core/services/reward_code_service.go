@@ -25,11 +25,29 @@ func (s *rewardCodeService) CreateRewardCodes(rewardID uint, codes []domain.Rewa
 		return errs.ErrRewardNotFound
 	}
 
+	// A code value must be unique within its reward, otherwise the same
+	// code could be handed to two users.
+	values := make([]string, len(codes))
+	seen := make(map[string]struct{}, len(codes))
 	for i := range codes {
-		if codes[i].Code == "" {
+		value := codes[i].Code
+		if value == "" {
 			return errs.BadRequest("codes must not be empty")
 		}
+		if _, dup := seen[value]; dup {
+			return errs.BadRequest("codes must not contain duplicates")
+		}
+		seen[value] = struct{}{}
+		values[i] = value
 		codes[i].RewardID = rewardID
+	}
+
+	existing, err := s.rewardCodeRepo.ExistingCodes(rewardID, values)
+	if err != nil {
+		return err
+	}
+	if len(existing) > 0 {
+		return errs.ErrRewardCodeExists
 	}
 	return s.rewardCodeRepo.CreateBatch(codes)
 }
